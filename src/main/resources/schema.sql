@@ -79,6 +79,9 @@ CREATE TABLE notifications
     content     text                      NOT NULL
 );
 
+CREATE INDEX idx_notifications_receiver_created
+    ON notifications (receiver_id, created_at DESC);
+
 
 -- 제약 조건
 -- User (1) -> BinaryContent (1)

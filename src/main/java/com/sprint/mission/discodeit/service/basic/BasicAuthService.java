@@ -71,7 +71,7 @@ public class BasicAuthService implements AuthService {
     // Validate refresh token
     if (!tokenProvider.validateRefreshToken(refreshToken)
         || !jwtRegistry.hasActiveJwtInformationByRefreshToken(refreshToken)) {
-      log.error("Invalid or expired refresh token: {}", refreshToken);
+      log.warn("유효하지 않거나 만료된 리프레시 토큰으로 재발급 요청");  // 토큰 값 없이 상황만 기록
       throw new DiscodeitException(ErrorCode.INVALID_TOKEN);
     }
 
