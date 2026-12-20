@@ -24,7 +24,9 @@ import com.sprint.mission.discodeit.security.DiscodeitUserDetails;
 import com.sprint.mission.discodeit.service.ChannelService;
 import com.sprint.mission.discodeit.service.MessageService;
 import com.sprint.mission.discodeit.service.UserService;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -87,8 +89,7 @@ class MessageApiIntegrationTest {
     // 메시지 생성 요청
     MessageCreateRequest createRequest = new MessageCreateRequest(
         "테스트 메시지 내용입니다.",
-        channel.id(),
-        user.id()
+        channel.id()
     );
 
     MockMultipartFile messageCreateRequestPart = new MockMultipartFile(
@@ -109,7 +110,8 @@ class MessageApiIntegrationTest {
     mockMvc.perform(multipart("/api/messages")
             .file(messageCreateRequestPart)
             .file(attachmentPart)
-            .with(csrf()))
+            .with(csrf())
+            .with(user(new DiscodeitUserDetails(user, "Password1!"))))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.id", notNullValue()))
         .andExpect(jsonPath("$.content", is("테스트 메시지 내용입니다.")))
@@ -120,13 +122,45 @@ class MessageApiIntegrationTest {
   }
 
   @Test
+  @WithMockUser(roles = "CHANNEL_MANAGER")
+  @DisplayName("메시지 생성 API 통합 테스트 - 요청에 다른 사용자의 authorId를 넣어도 로그인한 사용자가 작성자가 된다")
+  void createMessage_IgnoresAuthorIdInRequest() throws Exception {
+    // Given
+    UserDto attacker = userService.create(
+        new UserCreateRequest("attacker", "attacker@example.com", "Password1!"), Optional.empty());
+    UserDto victim = userService.create(
+        new UserCreateRequest("victim", "victim@example.com", "Password1!"), Optional.empty());
+    ChannelDto channel = channelService.create(
+        new PublicChannelCreateRequest("테스트 채널", "테스트 채널 설명입니다."));
+
+    String requestBody = objectMapper.writeValueAsString(Map.of(
+        "content", "사칭 시도 메시지입니다.",
+        "channelId", channel.id(),
+        "authorId", victim.id()
+    ));
+    MockMultipartFile messageCreateRequestPart = new MockMultipartFile(
+        "messageCreateRequest",
+        "",
+        MediaType.APPLICATION_JSON_VALUE,
+        requestBody.getBytes(StandardCharsets.UTF_8)
+    );
+
+    // When & Then
+    mockMvc.perform(multipart("/api/messages")
+            .file(messageCreateRequestPart)
+            .with(csrf())
+            .with(user(new DiscodeitUserDetails(attacker, "Password1!"))))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.author.id", is(attacker.id().toString())));
+  }
+
+  @Test
   @WithMockUser(roles = "USER")
   @DisplayName("메시지 생성 실패 API 통합 테스트 - 유효하지 않은 요청")
   void createMessage_Failure_InvalidRequest() throws Exception {
     // Given
     MessageCreateRequest invalidRequest = new MessageCreateRequest(
         "", // 내용이 비어있음
-        UUID.randomUUID(),
         UUID.randomUUID()
     );
 
@@ -169,18 +203,16 @@ class MessageApiIntegrationTest {
     // 메시지 생성
     MessageCreateRequest messageRequest1 = new MessageCreateRequest(
         "첫 번째 메시지 내용입니다.",
-        channel.id(),
-        user.id()
+        channel.id()
     );
 
     MessageCreateRequest messageRequest2 = new MessageCreateRequest(
         "두 번째 메시지 내용입니다.",
-        channel.id(),
-        user.id()
+        channel.id()
     );
 
-    messageService.create(messageRequest1, new ArrayList<>());
-    messageService.create(messageRequest2, new ArrayList<>());
+    messageService.create(user.id(), messageRequest1, new ArrayList<>());
+    messageService.create(user.id(), messageRequest2, new ArrayList<>());
 
     // When & Then
     mockMvc.perform(get("/api/messages")
@@ -221,11 +253,10 @@ class MessageApiIntegrationTest {
     // 메시지 생성
     MessageCreateRequest createRequest = new MessageCreateRequest(
         "원본 메시지 내용입니다.",
-        channel.id(),
-        user.id()
+        channel.id()
     );
 
-    MessageDto createdMessage = messageService.create(createRequest, new ArrayList<>());
+    MessageDto createdMessage = messageService.create(user.id(), createRequest, new ArrayList<>());
     UUID messageId = createdMessage.id();
 
     // 메시지 업데이트 요청
@@ -304,11 +335,10 @@ class MessageApiIntegrationTest {
     // 메시지 생성
     MessageCreateRequest createRequest = new MessageCreateRequest(
         "삭제할 메시지 내용입니다.",
-        channel.id(),
-        user.id()
+        channel.id()
     );
 
-    MessageDto createdMessage = messageService.create(createRequest, new ArrayList<>());
+    MessageDto createdMessage = messageService.create(user.id(), createRequest, new ArrayList<>());
     UUID messageId = createdMessage.id();
 
     // When & Then
