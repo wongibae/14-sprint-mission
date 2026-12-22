@@ -30,7 +30,7 @@ public interface ReadStatusApi {
           content = @Content(examples = @ExampleObject(value = "Channel | User with id {channelId | userId} not found"))
       ),
       @ApiResponse(
-          responseCode = "400", description = "이미 읽음 상태가 존재함",
+          responseCode = "409", description = "이미 읽음 상태가 존재함",
           content = @Content(examples = @ExampleObject(value = "ReadStatus with userId {userId} and channelId {channelId} already exists"))
       )
   })
