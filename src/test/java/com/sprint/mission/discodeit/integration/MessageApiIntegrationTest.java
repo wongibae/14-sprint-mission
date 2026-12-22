@@ -24,7 +24,9 @@ import com.sprint.mission.discodeit.security.DiscodeitUserDetails;
 import com.sprint.mission.discodeit.service.ChannelService;
 import com.sprint.mission.discodeit.service.MessageService;
 import com.sprint.mission.discodeit.service.UserService;
+import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.Optional;
@@ -63,6 +65,18 @@ class MessageApiIntegrationTest {
 
   @Autowired
   private UserService userService;
+
+  @Autowired
+  private EntityManager entityManager;
+
+  private void changeCreatedAt(UUID messageId, Instant createdAt) {
+    entityManager.flush();
+    entityManager.createNativeQuery("UPDATE messages SET created_at = :createdAt WHERE id = :id")
+        .setParameter("createdAt", createdAt)
+        .setParameter("id", messageId)
+        .executeUpdate();
+    entityManager.clear();
+  }
 
   @Test
   @WithMockUser(roles = "CHANNEL_MANAGER")
@@ -211,8 +225,13 @@ class MessageApiIntegrationTest {
         channel.id()
     );
 
-    messageService.create(user.id(), messageRequest1, new ArrayList<>());
-    messageService.create(user.id(), messageRequest2, new ArrayList<>());
+    MessageDto firstMessage = messageService.create(user.id(), messageRequest1, new ArrayList<>());
+    MessageDto secondMessage = messageService.create(user.id(), messageRequest2, new ArrayList<>());
+
+    // 연달아 저장하면 생성 시각이 같아질 수 있어, 정렬 순서가 정해지도록 시각을 직접 지정한다.
+    Instant now = Instant.now();
+    changeCreatedAt(firstMessage.id(), now.minusSeconds(2));
+    changeCreatedAt(secondMessage.id(), now.minusSeconds(1));
 
     // When & Then
     mockMvc.perform(get("/api/messages")
