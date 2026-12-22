@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
 import tools.jackson.databind.ObjectMapper;
 import com.sprint.mission.discodeit.dto.data.ChannelDto;
@@ -19,10 +20,13 @@ import com.sprint.mission.discodeit.dto.request.PublicChannelCreateRequest;
 import com.sprint.mission.discodeit.dto.request.ReadStatusCreateRequest;
 import com.sprint.mission.discodeit.dto.request.ReadStatusUpdateRequest;
 import com.sprint.mission.discodeit.dto.request.UserCreateRequest;
+import com.sprint.mission.discodeit.security.DiscodeitUserDetails;
 import com.sprint.mission.discodeit.service.ChannelService;
 import com.sprint.mission.discodeit.service.ReadStatusService;
 import com.sprint.mission.discodeit.service.UserService;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -82,7 +86,6 @@ class ReadStatusApiIntegrationTest {
     // 읽음 상태 생성 요청
     Instant lastReadAt = Instant.now();
     ReadStatusCreateRequest createRequest = new ReadStatusCreateRequest(
-        user.id(),
         channel.id(),
         lastReadAt
     );
@@ -93,12 +96,41 @@ class ReadStatusApiIntegrationTest {
     mockMvc.perform(post("/api/readStatuses")
             .contentType(MediaType.APPLICATION_JSON)
             .content(requestBody)
-            .with(csrf()))
+            .with(csrf())
+            .with(user(new DiscodeitUserDetails(user, "Password1!"))))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.id", notNullValue()))
         .andExpect(jsonPath("$.userId", is(user.id().toString())))
         .andExpect(jsonPath("$.channelId", is(channel.id().toString())))
         .andExpect(jsonPath("$.lastReadAt", is(lastReadAt.toString())));
+  }
+
+  @Test
+  @WithMockUser(roles = "CHANNEL_MANAGER")
+  @DisplayName("읽음 상태 생성 API 통합 테스트 - 요청에 다른 사용자의 userId를 넣어도 로그인한 사용자의 읽음 상태가 만들어진다")
+  void createReadStatus_IgnoresUserIdInRequest() throws Exception {
+    // Given
+    UserDto attacker = userService.create(
+        new UserCreateRequest("rsattacker", "rsattacker@example.com", "Password1!"), Optional.empty());
+    UserDto victim = userService.create(
+        new UserCreateRequest("rsvictim", "rsvictim@example.com", "Password1!"), Optional.empty());
+    ChannelDto channel = channelService.create(
+        new PublicChannelCreateRequest("사칭 테스트 채널", "사칭 테스트 채널 설명입니다."));
+
+    String requestBody = objectMapper.writeValueAsString(Map.of(
+        "userId", victim.id(),
+        "channelId", channel.id(),
+        "lastReadAt", Instant.now()
+    ));
+
+    // When & Then
+    mockMvc.perform(post("/api/readStatuses")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(requestBody.getBytes(StandardCharsets.UTF_8))
+            .with(csrf())
+            .with(user(new DiscodeitUserDetails(attacker, "Password1!"))))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.userId", is(attacker.id().toString())));
   }
 
   @Test
@@ -124,7 +156,6 @@ class ReadStatusApiIntegrationTest {
     // 첫 번째 읽음 상태 생성 요청 (성공)
     Instant lastReadAt = Instant.now();
     ReadStatusCreateRequest firstCreateRequest = new ReadStatusCreateRequest(
-        user.id(),
         channel.id(),
         lastReadAt
     );
@@ -133,12 +164,12 @@ class ReadStatusApiIntegrationTest {
     mockMvc.perform(post("/api/readStatuses")
             .contentType(MediaType.APPLICATION_JSON)
             .content(firstRequestBody)
-            .with(csrf()))
+            .with(csrf())
+            .with(user(new DiscodeitUserDetails(user, "Password1!"))))
         .andExpect(status().isCreated());
 
     // 두 번째 읽음 상태 생성 요청 (동일 사용자, 동일 채널) - 실패해야 함
     ReadStatusCreateRequest duplicateCreateRequest = new ReadStatusCreateRequest(
-        user.id(),
         channel.id(),
         Instant.now()
     );
@@ -149,7 +180,8 @@ class ReadStatusApiIntegrationTest {
     mockMvc.perform(post("/api/readStatuses")
             .contentType(MediaType.APPLICATION_JSON)
             .content(duplicateRequestBody)
-            .with(csrf()))
+            .with(csrf())
+            .with(user(new DiscodeitUserDetails(user, "Password1!"))))
         .andExpect(status().isConflict());
   }
 
@@ -176,12 +208,11 @@ class ReadStatusApiIntegrationTest {
     // 읽음 상태 생성
     Instant initialLastReadAt = Instant.now().minusSeconds(3600); // 1시간 전
     ReadStatusCreateRequest createRequest = new ReadStatusCreateRequest(
-        user.id(),
         channel.id(),
         initialLastReadAt
     );
 
-    ReadStatusDto createdReadStatus = readStatusService.create(createRequest);
+    ReadStatusDto createdReadStatus = readStatusService.create(user.id(), createRequest);
     UUID readStatusId = createdReadStatus.id();
 
     // 읽음 상태 업데이트 요청
@@ -254,19 +285,17 @@ class ReadStatusApiIntegrationTest {
 
     // 각 채널에 대한 읽음 상태 생성
     ReadStatusCreateRequest createRequest1 = new ReadStatusCreateRequest(
-        user.id(),
         channel1.id(),
         Instant.now().minusSeconds(3600)
     );
 
     ReadStatusCreateRequest createRequest2 = new ReadStatusCreateRequest(
-        user.id(),
         channel2.id(),
         Instant.now()
     );
 
-    readStatusService.create(createRequest1);
-    readStatusService.create(createRequest2);
+    readStatusService.create(user.id(), createRequest1);
+    readStatusService.create(user.id(), createRequest2);
 
     // When & Then
     mockMvc.perform(get("/api/readStatuses")

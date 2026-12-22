@@ -15,10 +15,14 @@ import com.sprint.mission.discodeit.dto.data.ReadStatusDto;
 import com.sprint.mission.discodeit.dto.request.ReadStatusCreateRequest;
 import com.sprint.mission.discodeit.dto.request.ReadStatusUpdateRequest;
 import com.sprint.mission.discodeit.exception.readstatus.ReadStatusNotFoundException;
+import com.sprint.mission.discodeit.dto.data.UserDto;
+import com.sprint.mission.discodeit.entity.Role;
+import com.sprint.mission.discodeit.security.DiscodeitUserDetails;
 import com.sprint.mission.discodeit.service.ReadStatusService;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,6 +31,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.test.context.TestSecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -46,6 +52,11 @@ class ReadStatusControllerTest {
   @MockitoBean
   private ReadStatusService readStatusService;
 
+  @AfterEach
+  void tearDown() {
+    TestSecurityContextHolder.clearContext();
+  }
+
   @Test
   @DisplayName("읽음 상태 생성 성공 테스트")
   void create_Success() throws Exception {
@@ -55,7 +66,6 @@ class ReadStatusControllerTest {
     Instant lastReadAt = Instant.now();
 
     ReadStatusCreateRequest createRequest = new ReadStatusCreateRequest(
-        userId,
         channelId,
         lastReadAt
     );
@@ -69,7 +79,12 @@ class ReadStatusControllerTest {
             false
     );
 
-    given(readStatusService.create(any(ReadStatusCreateRequest.class)))
+    // 사용자는 요청 본문이 아니라 로그인한 사용자로 결정된다.
+    UserDto loginUser = new UserDto(userId, "user", "user@example.com", null, true, Role.USER);
+    DiscodeitUserDetails principal = new DiscodeitUserDetails(loginUser, "");
+    TestSecurityContextHolder.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+        principal, null, principal.getAuthorities()));
+    given(readStatusService.create(eq(userId), any(ReadStatusCreateRequest.class)))
         .willReturn(createdReadStatus);
 
     // When & Then
@@ -89,7 +104,6 @@ class ReadStatusControllerTest {
   void create_Failure_InvalidRequest() throws Exception {
     // Given
     ReadStatusCreateRequest invalidRequest = new ReadStatusCreateRequest(
-        null, // userId가 null (NotNull 위반)
         null, // channelId가 null (NotNull 위반)
         null  // lastReadAt이 null (NotNull 위반)
     );
