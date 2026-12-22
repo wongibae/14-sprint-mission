@@ -18,6 +18,7 @@ import com.sprint.mission.discodeit.service.ReadStatusService;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import lombok.extern.slf4j.Slf4j;
@@ -67,6 +68,7 @@ public class BasicReadStatusService implements ReadStatusService {
     return dto;
   }
 
+  @PreAuthorize("principal.userDto.id == #userId")
   @Transactional(readOnly = true)
   @Override
   public List<ReadStatusDto> findAllByUserId(UUID userId) {
@@ -78,6 +80,7 @@ public class BasicReadStatusService implements ReadStatusService {
     return dtos;
   }
 
+  @PreAuthorize("principal.userDto.id == @basicReadStatusService.find(#readStatusId).userId")
   @Transactional
   @Override
   public ReadStatusDto update(UUID readStatusId, ReadStatusUpdateRequest request) {

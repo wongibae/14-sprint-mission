@@ -1,5 +1,6 @@
 package com.sprint.mission.discodeit.integration;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
@@ -227,7 +228,8 @@ class ReadStatusApiIntegrationTest {
     mockMvc.perform(patch("/api/readStatuses/{readStatusId}", readStatusId)
             .contentType(MediaType.APPLICATION_JSON)
             .content(requestBody)
-            .with(csrf()))
+            .with(csrf())
+            .with(user(new DiscodeitUserDetails(user, "Password1!"))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.id", is(readStatusId.toString())))
         .andExpect(jsonPath("$.userId", is(user.id().toString())))
@@ -240,6 +242,8 @@ class ReadStatusApiIntegrationTest {
   @DisplayName("읽음 상태 업데이트 실패 API 통합 테스트 - 존재하지 않는 읽음 상태")
   void updateReadStatus_Failure_NotFound() throws Exception {
     // Given
+    UserDto user = userService.create(
+        new UserCreateRequest("notfounduser", "notfound@example.com", "Password1!"), Optional.empty());
     UUID nonExistentReadStatusId = UUID.randomUUID();
 
     ReadStatusUpdateRequest updateRequest = new ReadStatusUpdateRequest(
@@ -252,7 +256,8 @@ class ReadStatusApiIntegrationTest {
     mockMvc.perform(patch("/api/readStatuses/{readStatusId}", nonExistentReadStatusId)
             .contentType(MediaType.APPLICATION_JSON)
             .content(requestBody)
-            .with(csrf()))
+            .with(csrf())
+            .with(user(new DiscodeitUserDetails(user, "Password1!"))))
         .andExpect(status().isNotFound());
   }
 
@@ -300,10 +305,57 @@ class ReadStatusApiIntegrationTest {
     // When & Then
     mockMvc.perform(get("/api/readStatuses")
             .param("userId", user.id().toString())
-            .contentType(MediaType.APPLICATION_JSON))
+            .contentType(MediaType.APPLICATION_JSON)
+            .with(user(new DiscodeitUserDetails(user, "Password1!"))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$", hasSize(2)))
         .andExpect(jsonPath("$[*].channelId",
             hasItems(channel1.id().toString(), channel2.id().toString())));
+  }
+
+  @Test
+  @WithMockUser(roles = "CHANNEL_MANAGER")
+  @DisplayName("읽음 상태 업데이트 실패 API 통합 테스트 - 다른 사용자의 읽음 상태")
+  void updateReadStatus_Failure_OtherUser() throws Exception {
+    // Given
+    UserDto owner = userService.create(
+        new UserCreateRequest("rsowner", "rsowner@example.com", "Password1!"), Optional.empty());
+    UserDto other = userService.create(
+        new UserCreateRequest("rsother", "rsother@example.com", "Password1!"), Optional.empty());
+    ChannelDto channel = channelService.create(
+        new PublicChannelCreateRequest("권한 테스트 채널", "권한 테스트 채널 설명입니다."));
+    Instant lastReadAt = Instant.now().minusSeconds(3600);
+    ReadStatusDto ownerReadStatus = readStatusService.create(
+        owner.id(), new ReadStatusCreateRequest(channel.id(), lastReadAt));
+
+    String requestBody = objectMapper.writeValueAsString(
+        new ReadStatusUpdateRequest(Instant.now(), null));
+
+    // When & Then
+    mockMvc.perform(patch("/api/readStatuses/{readStatusId}", ownerReadStatus.id())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(requestBody)
+            .with(csrf())
+            .with(user(new DiscodeitUserDetails(other, "Password1!"))))
+        .andExpect(status().isForbidden());
+
+    assertThat(readStatusService.find(ownerReadStatus.id()).lastReadAt())
+        .isEqualTo(lastReadAt);
+  }
+
+  @Test
+  @DisplayName("사용자별 읽음 상태 목록 조회 실패 API 통합 테스트 - 다른 사용자의 목록")
+  void findAllReadStatusesByUserId_Failure_OtherUser() throws Exception {
+    // Given
+    UserDto owner = userService.create(
+        new UserCreateRequest("rslistowner", "rslistowner@example.com", "Password1!"), Optional.empty());
+    UserDto other = userService.create(
+        new UserCreateRequest("rslistother", "rslistother@example.com", "Password1!"), Optional.empty());
+
+    // When & Then
+    mockMvc.perform(get("/api/readStatuses")
+            .param("userId", owner.id().toString())
+            .with(user(new DiscodeitUserDetails(other, "Password1!"))))
+        .andExpect(status().isForbidden());
   }
 }

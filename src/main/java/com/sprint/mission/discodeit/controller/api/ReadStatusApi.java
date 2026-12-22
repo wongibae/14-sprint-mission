@@ -49,7 +49,8 @@ public interface ReadStatusApi {
       @ApiResponse(
           responseCode = "404", description = "Message 읽음 상태를 찾을 수 없음",
           content = @Content(examples = @ExampleObject(value = "ReadStatus with id {readStatusId} not found"))
-      )
+      ),
+      @ApiResponse(responseCode = "403", description = "다른 사용자의 읽음 상태는 수정할 수 없음")
   })
   ResponseEntity<ReadStatusDto> update(
       @Parameter(description = "수정할 읽음 상태 ID") UUID readStatusId,
@@ -61,7 +62,8 @@ public interface ReadStatusApi {
       @ApiResponse(
           responseCode = "200", description = "Message 읽음 상태 목록 조회 성공",
           content = @Content(array = @ArraySchema(schema = @Schema(implementation = ReadStatusDto.class)))
-      )
+      ),
+      @ApiResponse(responseCode = "403", description = "다른 사용자의 읽음 상태는 조회할 수 없음")
   })
   ResponseEntity<List<ReadStatusDto>> findAllByUserId(
       @Parameter(description = "조회할 User ID") UUID userId
