@@ -24,6 +24,7 @@
 - 문제: 요청 본문의 작성자 ID를 그대로 믿어, 다른 사람의 ID를 넣으면 사칭할 수 있었습니다.
 - 해결: 요청에서 작성자 ID를 없애고, 서버가 인증한 로그인 사용자로 작성자를 정했습니다.
 - 코드: [스프린트 9에서 처음 수정](https://github.com/wongibae/14-sprint-mission/commit/b2fce401af487e19e6cd7e56ab993ae7b87e0543) · [현재 코드에 다시 적용하고 테스트 추가](https://github.com/wongibae/14-sprint-mission/commit/bc602e471ea34b4bfa721ae5ca41bc42e1c6eb38)
+- 같은 문제가 있던 읽음 상태 생성 API도 함께 고쳤습니다: [커밋](https://github.com/wongibae/14-sprint-mission/commit/9eeb439c6f07bdb2b492be4228a56215df26fe17)
 
 ### 2. 파일 업로드와 DB 저장의 분리
 
